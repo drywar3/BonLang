@@ -1,0 +1,15 @@
+
+Thing :: struct (a := 10, b := 10) {
+    first := a;
+    second := b;
+}
+
+main :: () {
+    map : Thing;
+    printf("first = %d\n", map.first);
+    printf("second = %d\n", map.second);
+
+    map2 : Thing(50, 20);
+    printf("first = %d\n", map2.first);
+    printf("second = %d\n", map2.second);
+}

@@ -1,0 +1,38 @@
+
+InitWindow :: (w: int, h: int, t: *const uint8) !external;
+CloseWindow :: () !external;
+printf :: (fmt: *const uint8, args...) -> int !external;
+
+IsKeyDown :: (key: int) -> bool !external;
+BeginDrawing :: () !external;
+EndDrawing :: () !external;
+WindowShouldClose :: () -> bool !external;
+
+Color :: struct {
+    r: uint8;
+    g: uint8;
+    b: uint8;
+    a: uint8;
+}
+
+ClearBackground :: (c: Color) !external;
+DrawRectangle :: (posx: int, posy: int, width: int, height: int, color: Color) !external;
+GetFrameTime :: () -> float !external;
+
+exit :: (code: int) !external;
+
+main :: () -> int {
+    InitWindow(800, 600, "Bon");
+    x_pos := 20;
+    y_pos := 20;
+    while not WindowShouldClose() {
+        x_pos = x_pos + 1;
+        //y_pos = y_pos + 1;
+        BeginDrawing();
+        ClearBackground(Color.{ r = 255; g = 255; b = 255; a = 255; });
+        DrawRectangle(x_pos, y_pos, 50, 50,  Color.{ r = 30; g = 255; b = 30; a = 255; });
+        EndDrawing();
+    }
+}
+
+!link_library "raylib";

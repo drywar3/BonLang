@@ -1,0 +1,19 @@
+read_entire_file_into_buffer :: (
+    path: string,
+    buffer: *String_Buffer,
+    size : *usize = null,
+) -> ?File_Error {
+    err := File.open(path, .read, out file);
+    if err return err;
+    err = file.read_to_end(buffer, size);
+    if err return err;
+    return null;
+}
+
+main :: () {
+    read_entire_file_into_buffer("./README.md", out buffer);
+    print("content = {}", buffer);
+}
+
+!load "Print";
+!load "Filesystem";

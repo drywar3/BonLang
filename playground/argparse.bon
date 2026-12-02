@@ -1,0 +1,89 @@
+
+!load "Env";
+!load "Print";
+!load "Filesystem";
+!load "String";
+meta :: !load "Meta";
+ap   :: !load "ArgParse";
+
+Command :: struct {
+    version := false;
+    help := false;
+    path: string;
+    recursive := false;
+
+    _positional := [..]string.{};
+    _version_string := "0.0.1";
+    _app_name_string := "ArgParseDemo";
+}
+
+parse_command :: ($T: type, args: Iterator[string]) -> T {
+    cmd := T.{};
+    posargs := meta.get_field(T, &cmd, "_positional");
+    for args.next() => arg {
+        if begins_with(arg, "--") {
+            flag_name = shift_fwd(arg, 2);
+            member := meta.get_member(T, &cmd, flag_name);
+            if not member {
+                println(out = .stderr, "ERROR: unknown flag: `{}`", arg);
+                exit(1);
+            }
+
+            switch member.type_info.tag {
+                .boolean =>
+                    member.(*bool)^ = true;
+
+                .string =>
+                    member.(*string)^ = if args.next() => arg then arg else {
+                        println(out = .stderr, "ERROR: flag `{}` expected an argument", arg);
+                        exit(1);
+                    };
+
+                else => !todo;
+            }
+        } else {
+            if posargs {
+                posargs.add(arg);
+            } else {
+                println(out = .stderr, "ERROR: unknown argument `{}`", arg);
+                exit(1);
+            }
+        }
+    }
+    return cmd;
+}
+
+main :: () {
+    args := get_args();
+    cmd := ap.parse_command(Command, args);
+    if cmd.help {
+        ap.print_help(Command);
+        return;
+    }
+
+    if cmd.version {
+        println("{}:", cmd._app_name_string);
+        println("   version = v{}", cmd._version_string);
+        return;
+    }
+
+    if not path_exists(cmd.path) {
+        println(out = .stderr, "ERROR: path does not exists {}", cmd.path);
+        exit(1);
+    }
+
+    if not path_is_directory(cmd.path) {
+        println(out = stderr, "ERROR: path exists but is not a directory: {}", cmd.path);
+        exit(1);
+    }
+
+    if cmd.recursive {
+        println(out = stderr, "ERROR: recursive listing is not yet supported");
+        exit(1);
+    }
+
+    dir := directory_walker(cmd.path).?;
+    for dir.next() => entry {
+        println("> name = {}", entry.name);
+    }
+}

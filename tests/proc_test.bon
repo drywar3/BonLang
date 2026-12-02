@@ -1,0 +1,27 @@
+puts :: (s: *const uint8) -> int !external;
+
+test1 :: () -> int {}
+test1 :: (x: int) -> int {}
+
+main :: () -> int {
+     x: *const uint8;
+
+     //test2();
+     //test2(10);
+     //test2(x);
+
+     test1();
+     test1(10);
+}
+
+test2 :: () -> int {
+    //puts("test2 ()");
+}
+
+test2 :: (x: int) -> int {
+    puts("test2 (int)");
+}
+
+test2 :: (x: *const uint8) -> int {
+    puts("test2 (string)");
+}

@@ -1,0 +1,33 @@
+printf :: (fmt: *const uint8, args...) -> int !external;
+
+Thing :: struct {
+    FOO :: 10;
+    x: int;
+    y: int;
+    z: int;
+}
+
+print_thing :: (x: Thing) -> int {
+    printf("Thing {\n");
+    printf("   x: %d;\n", x.x);
+    printf("   y: %d;\n", x.y);
+    printf("   z: %d;\n", x.z);
+    printf("}\n");
+}
+
+main :: () {
+     foo : Thing;
+     foo.x = 10;
+     foo.y = 20;
+     foo.z = 30;
+     printf("foo.x = %d\n", foo.x);
+     printf("foo.y = %d\n", foo.y);
+     printf("foo.z = %d\n", foo.z);
+
+     printf("-----------------------------------\n");
+
+     thing := Thing.{ x = 20; y = 40; z = 80; };
+     print_thing(thing);
+
+     //thing2 := Thing{};
+}

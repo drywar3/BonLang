@@ -1,0 +1,62 @@
+[
+{
+  "directory": "/home/dry/Project/Bon/vendor/mini.c/build",
+  "command": "/usr/bin/cc  -I/home/dry/Project/Bon/vendor/mini.c/./include -std=gnu17 -Wno-return-type-c-linkage -o CMakeFiles/mini.c.dir/src/allocator.c.o -c /home/dry/Project/Bon/vendor/mini.c/src/allocator.c",
+  "file": "/home/dry/Project/Bon/vendor/mini.c/src/allocator.c",
+  "output": "CMakeFiles/mini.c.dir/src/allocator.c.o"
+},
+{
+  "directory": "/home/dry/Project/Bon/vendor/mini.c/build",
+  "command": "/usr/bin/cc  -I/home/dry/Project/Bon/vendor/mini.c/./include -std=gnu17 -Wno-return-type-c-linkage -o CMakeFiles/mini.c.dir/src/array.c.o -c /home/dry/Project/Bon/vendor/mini.c/src/array.c",
+  "file": "/home/dry/Project/Bon/vendor/mini.c/src/array.c",
+  "output": "CMakeFiles/mini.c.dir/src/array.c.o"
+},
+{
+  "directory": "/home/dry/Project/Bon/vendor/mini.c/build",
+  "command": "/usr/bin/cc  -I/home/dry/Project/Bon/vendor/mini.c/./include -std=gnu17 -Wno-return-type-c-linkage -o CMakeFiles/mini.c.dir/src/bulk_allocator.c.o -c /home/dry/Project/Bon/vendor/mini.c/src/bulk_allocator.c",
+  "file": "/home/dry/Project/Bon/vendor/mini.c/src/bulk_allocator.c",
+  "output": "CMakeFiles/mini.c.dir/src/bulk_allocator.c.o"
+},
+{
+  "directory": "/home/dry/Project/Bon/vendor/mini.c/build",
+  "command": "/usr/bin/cc  -I/home/dry/Project/Bon/vendor/mini.c/./include -std=gnu17 -Wno-return-type-c-linkage -o CMakeFiles/mini.c.dir/src/dba.c.o -c /home/dry/Project/Bon/vendor/mini.c/src/dba.c",
+  "file": "/home/dry/Project/Bon/vendor/mini.c/src/dba.c",
+  "output": "CMakeFiles/mini.c.dir/src/dba.c.o"
+},
+{
+  "directory": "/home/dry/Project/Bon/vendor/mini.c/build",
+  "command": "/usr/bin/cc  -I/home/dry/Project/Bon/vendor/mini.c/./include -std=gnu17 -Wno-return-type-c-linkage -o CMakeFiles/mini.c.dir/src/default_allocator.c.o -c /home/dry/Project/Bon/vendor/mini.c/src/default_allocator.c",
+  "file": "/home/dry/Project/Bon/vendor/mini.c/src/default_allocator.c",
+  "output": "CMakeFiles/mini.c.dir/src/default_allocator.c.o"
+},
+{
+  "directory": "/home/dry/Project/Bon/vendor/mini.c/build",
+  "command": "/usr/bin/cc  -I/home/dry/Project/Bon/vendor/mini.c/./include -std=gnu17 -Wno-return-type-c-linkage -o CMakeFiles/mini.c.dir/src/fs.c.o -c /home/dry/Project/Bon/vendor/mini.c/src/fs.c",
+  "file": "/home/dry/Project/Bon/vendor/mini.c/src/fs.c",
+  "output": "CMakeFiles/mini.c.dir/src/fs.c.o"
+},
+{
+  "directory": "/home/dry/Project/Bon/vendor/mini.c/build",
+  "command": "/usr/bin/cc  -I/home/dry/Project/Bon/vendor/mini.c/./include -std=gnu17 -Wno-return-type-c-linkage -o CMakeFiles/mini.c.dir/src/string.c.o -c /home/dry/Project/Bon/vendor/mini.c/src/string.c",
+  "file": "/home/dry/Project/Bon/vendor/mini.c/src/string.c",
+  "output": "CMakeFiles/mini.c.dir/src/string.c.o"
+},
+{
+  "directory": "/home/dry/Project/Bon/vendor/mini.c/build",
+  "command": "/usr/bin/cc  -I/home/dry/Project/Bon/vendor/mini.c/./include -std=gnu17 -Wno-return-type-c-linkage -o CMakeFiles/mini.c.dir/src/sv.c.o -c /home/dry/Project/Bon/vendor/mini.c/src/sv.c",
+  "file": "/home/dry/Project/Bon/vendor/mini.c/src/sv.c",
+  "output": "CMakeFiles/mini.c.dir/src/sv.c.o"
+},
+{
+  "directory": "/home/dry/Project/Bon/vendor/mini.c/build",
+  "command": "/usr/bin/c++  -I/home/dry/Project/Bon/vendor/mini.c/./include -Wno-return-type-c-linkage -o CMakeFiles/mini.cc.dir/src/mini.cc/fs.cpp.o -c /home/dry/Project/Bon/vendor/mini.c/src/mini.cc/fs.cpp",
+  "file": "/home/dry/Project/Bon/vendor/mini.c/src/mini.cc/fs.cpp",
+  "output": "CMakeFiles/mini.cc.dir/src/mini.cc/fs.cpp.o"
+},
+{
+  "directory": "/home/dry/Project/Bon/vendor/mini.c/build",
+  "command": "/usr/bin/c++  -I/home/dry/Project/Bon/vendor/mini.c/./include -Wno-return-type-c-linkage -o CMakeFiles/mini.cc.dir/src/mini.cc/string_view.cpp.o -c /home/dry/Project/Bon/vendor/mini.c/src/mini.cc/string_view.cpp",
+  "file": "/home/dry/Project/Bon/vendor/mini.c/src/mini.cc/string_view.cpp",
+  "output": "CMakeFiles/mini.cc.dir/src/mini.cc/string_view.cpp.o"
+}
+]

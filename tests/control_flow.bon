@@ -1,0 +1,46 @@
+printf :: (fmt: *const uint8, args...) -> int !external;
+
+Other_Thing :: struct {
+    y: int;
+}
+
+Thing :: struct {
+    x: int;
+    other: Other_Thing;
+}
+
+main :: () {
+    // break inside a for loop (skips the increment)
+    for 0..10 {
+        if it == 5 break;
+        printf("for break: %d\n", it);
+    }
+
+    // inclusive range (the aliasing concern: does `end` get mutated?)
+    bound := 3;
+    for 0..=bound {
+        printf("incl: %d\n", it);
+    }
+    printf("bound after = %d\n", bound);   // should still be 3
+
+    // nested loops, continue/break targets must not cross
+    for 0..3 {
+        for 0..3 {
+            if it == 1 continue;
+            printf("nested: %d\n", it);
+        }
+    }
+
+    // assignment through nested member (the lvalue path)
+    thing: Thing = .{ x = 10; other = .{ y = 20 } };
+    thing.other.y = 99;
+    printf("y = %d\n", thing.other.p);   // should print 99
+
+    for 0..4 |n: int64| {
+        printf("it = %lld\n", n);
+    }
+
+    //pointer receiver (currently expected to hit todo())
+    //p := *thing;
+    //printf("py = %d\n", p.other.y);
+}

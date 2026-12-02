@@ -1,0 +1,2 @@
+/usr/bin/ar qc libmini.c.a CMakeFiles/mini.c.dir/src/allocator.c.o CMakeFiles/mini.c.dir/src/array.c.o CMakeFiles/mini.c.dir/src/bulk_allocator.c.o CMakeFiles/mini.c.dir/src/dba.c.o CMakeFiles/mini.c.dir/src/default_allocator.c.o CMakeFiles/mini.c.dir/src/fs.c.o CMakeFiles/mini.c.dir/src/string.c.o CMakeFiles/mini.c.dir/src/sv.c.o
+/usr/bin/ranlib libmini.c.a

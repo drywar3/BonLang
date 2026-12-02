@@ -1,0 +1,37 @@
+
+Vector2 :: struct {
+    x: float;
+    y: float;
+}
+
+Vector3 :: struct {
+    !fields_of Vector2;
+    z: float;
+}
+
+static_assert(members_of(Vector3).len == 3);
+
+vector :: struct {
+    magnitude_squared :: ($Vector_Type: type, v: Vector_Type) -> float {
+        is_vec2 :: Vector_Type == Vector2;
+        is_vec3 :: Vector_Type == Vector3;
+
+        !if not is_vec3 and not is_vec2  {
+            !error "Expected a vector type. Vector2 or Vector3";
+        }
+
+        res := (v.x * v.x) + (v.y * v.y);
+        !if is_vec3 {
+            res += (v.z * v.z);
+        }
+        return res;
+    }
+}
+
+add :: ($T:type, a: T, b: T) -> T {
+    return a + b;
+}
+
+main :: () {
+     one :: add(int, 10, 20);
+}

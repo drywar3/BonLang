@@ -1,0 +1,11 @@
+printf :: (fmt: *const uint8, args...) -> int !external;
+
+
+
+
+main :: () {
+    printf("Hello World\n");
+    printf("Hello World\n");
+    printf("Hello World\n");
+    printf("Hello World\n");
+}

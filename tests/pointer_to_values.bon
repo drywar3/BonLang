@@ -1,0 +1,40 @@
+
+hello :: () -> int {
+      printf("barbaz\n");
+}
+
+hello :: (x: int) -> int {
+      printf("foobar\n");
+}
+
+main :: () -> int {
+    x : int;
+    px := *x;
+    px^ = 10;
+    printf("px   = %p\n", px);
+    printf("^px  = %d\n", px^);
+    printf("x    = %d\n",    x);
+
+    thing: Thing = .{x = 200};
+    pt := (*thing);
+    pt.y = 10*2/10;
+    ptt := *pt;
+    printf("pt       = %p\n", pt);
+
+    printf("pt^.x    = %d\n", pt^.x);
+    ptt^^.x = 100;
+    printf("pt^.x    = %d (after)\n", pt^.x);
+    printf("pt^.y    = %d\n", pt^.y);
+    printf("thing.y  = %d\n", thing.y);
+    printf("pt.y     = %d\n", pt.y);
+
+    hello(x);
+    hello();
+}
+
+printf :: (fmt: *const uint8, args...) -> int !external;
+
+Thing :: struct {
+    x: int;
+    y: int;
+}

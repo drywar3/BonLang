@@ -1,0 +1,75 @@
+// playground/examples/procedures.bon
+
+// Every procedure declaration attempts to enter a new symbol into the
+// symbol table.
+//
+// Observe the first `print` declaration. it would... first, check if an existing
+// symbol by the name of `print` exists.
+//
+// In this case none exists. so it would create a new entry and the type of the
+// symbol would be a ProcedureSet.
+// it would then register it's prototype into this set.
+print :: (x: int) { // prototype is `(int) -> void`
+    write_to_file(standard_output, "int", 3);
+}
+
+// Now in this case, like before, it would first check if an existing symbol by
+// the name of `print` existed.
+//
+// It found one--The first `print` declaration.
+//
+// Now it would check if any prototype exists in the ProcedureSet that matches its own
+// The current set looks something like this
+//
+// [
+//   (int) -> void,
+// ]
+//
+// Since there isn't a matching or similar prototype, it will also register it's own prototype.
+// Now `print` refers to a symbol whose type is of a ProcedureSet containing two procedures.
+print :: (x: string) { // prototype is `(string) -> void`
+    write_to_file(standard_output, x, x.len);
+}
+
+// Apply the previously discussed steps and the ProcedureSet for the symbol `print`
+// will now contain three procedures.
+// The current set looks something like this
+//
+// [
+//   (int) -> void,
+//   (string) -> void,
+//   (float) -> void,
+// ]
+//
+print :: (x: float) { // prototype is `(float) -> void`
+    write_to_file(standard_output, "float", 5);
+}
+
+// ==============
+// ==RESOLUTION==
+// ==============
+
+main :: () {
+    // When resolving a function call, the analyzer checks if the callee is something
+    // that may refer to a symbol. if so it fetches the symbol it refers to.
+    //
+    // In this case, it would fetch the symbol `print` which returns our ProcedureSet.
+    //
+    // The second step would be to build a prototype of the arguments supplied.
+    // we would have something like `(string)`.
+    //
+    // Now that we have the prototype of the call, we can check within our ProcedureSet
+    // to find any procedure whose prototype accommodates are arguments.
+    //
+    //   (int) -> void    == (string) [-]
+    //   (string) -> void == (string) [x]
+    //   (float) -> void  == (string) [-]
+    //
+    // we found `(string) -> void`!
+    //
+    // Now we can delegate the call to that exact procedure.
+    print("hello");
+
+    print(20.);
+    print(100);
+}

@@ -1,0 +1,4 @@
+/home/dry/Project/Bon/vendor/mini.c/build/CMakeFiles/mini.c.dir
+/home/dry/Project/Bon/vendor/mini.c/build/CMakeFiles/mini.cc.dir
+/home/dry/Project/Bon/vendor/mini.c/build/CMakeFiles/edit_cache.dir
+/home/dry/Project/Bon/vendor/mini.c/build/CMakeFiles/rebuild_cache.dir

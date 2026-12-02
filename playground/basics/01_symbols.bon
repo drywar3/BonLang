@@ -1,0 +1,105 @@
+
+!load "SomeModuleName";
+
+!open "./SomeFileName.bon";
+
+AllocatorMode :: enum {
+    ALLOC,
+    REALLOC,
+    FREE,
+}
+
+AllocatorProc :: !type (mode: AllocatorMode, size: usize, old_ptr: *void, old_size: usize, data: *void) -> *void;
+
+Allocator :: struct {
+    data: *void;
+    proc: AllocatorProc;
+}
+
+
+ArenaAllocator :: struct {
+    CHUNK_CAPACITY :: 1024;
+    Chunk :: struct {
+        mem: *uint8;
+        head: usize;
+        next: *Chunk;
+    };
+
+    current_chunk: *Chunk;
+    base_chunk: Chunk;
+    child_allocator: Allocator;
+
+    chunk_init :: (chunk: *Chunk, allocator: Allocator) {
+        chunk.mem = alloc_with(allocator, uint8, CHUNK_CAPACITY);
+        chunk.head = 0;
+        chunk.next = null;
+    }
+
+    !new arena_init;
+}
+
+// usage:
+//
+// my_function :: () {
+//    allocator := default_allocator();
+//    arena := !new ArenaAllocator(allocator);
+//    allocator = arena_allocator(&arena);
+// }
+arena_init :: (a: *ArenaAllocator, ca: Allocator) {
+    using ArenaAllocator;
+    a.child_allocator = ca;
+    chunk_init(&a.base_chunk, ca);
+    a.current_chunk = &a.base_chunk;
+}
+
+arena_alloc_new_chunk :: (arena: *ArenaAllocator) -> *Chunk {
+    using ArenaAllocator;
+    chunk := alloc_with(arena.child_allocator, Chunk);
+    chunk_init(chunk, arena.child_allocator);
+    chunk.next = arena.current_chunk;
+    arena.current_chunk = chunk;
+    return chunk;
+}
+
+arena_alloc_procedure :: (mode: AllocatorMode, size: usize, old_ptr: *void, old_size: usize, data: *void) -> *void {
+    using ArenaAllocator;
+    arena : *ArenaAllocator = auto data;
+    assert(arena != null);
+    switch mode {
+        .ALLOC => {
+            chunk := arena.current_chunk;
+            if chunk.head + size >= CHUNK_CAPACITY {
+                // if the current chunk cannot contain this allocation, we need to allocate another chunk.
+                chunk = arena_alloc_new_chunk(arena);
+            }
+            pointer := chunk.mem + chunk.head;
+            chunk.head += size;
+            return auto pointer;
+        }
+        else => !todo,
+    }
+}
+
+arena_allocator :: (arena: *ArenaAllocator) -> Allocator {
+    return .{
+        .data = auto arena,
+        .proc = arena_alloc_procedure,
+    };
+}
+
+default_allocator :: () -> Allocator !internal_implementation;
+
+main :: () {
+    is_raining := false;
+    if not is_raining {
+    }
+
+    arena := !new ArenaAllocator(default_allocator());
+    allocator := arena_allocator(&arena);
+
+    alphabets : []uint8 = alloc_slice(allocator, uint8, 26);
+}
+
+add :: (a: int, b: int) => a + b;
+
+!open "./allocator_definitions.bon";

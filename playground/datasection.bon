@@ -1,0 +1,13 @@
+
+data_section :: () -> *const uint8 !internal;
+
+VALUE :: 10;
+
+main :: () {
+    offset := data_offset_of(VALUE);
+    value_ptr := data_section() + offset;
+    value := value_ptr.(*const int)^;
+    println("value = {}", value); // should print `10`
+}
+
+!load "Print";

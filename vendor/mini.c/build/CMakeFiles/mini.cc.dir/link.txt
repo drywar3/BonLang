@@ -1,0 +1,2 @@
+/usr/bin/ar qc libmini.cc.a CMakeFiles/mini.cc.dir/src/mini.cc/fs.cpp.o CMakeFiles/mini.cc.dir/src/mini.cc/string_view.cpp.o
+/usr/bin/ranlib libmini.cc.a

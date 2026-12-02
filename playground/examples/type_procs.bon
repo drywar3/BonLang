@@ -1,0 +1,21 @@
+
+File_Error :: enum {
+    access_denied;
+    no_such_file;
+    system_error;
+}
+
+File :: struct {
+    desc: File_Desc;
+
+    open :: (path: string, mode: fs_.File_Mode) -> (This, ?File_Error) {
+        file_desc, err := fs_.create_file_desc(path, mode);
+        if err return (This.{}, err);
+        return (.{desc = file_desc}, null);
+    }
+
+    read_to_end :: (move this, buffer: *String_Buffer) -> (usize, bool) {}
+}
+
+fs_ :: !use "./platform/shared.bon";
+!load "String";
