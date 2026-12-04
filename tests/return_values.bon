@@ -21,17 +21,6 @@ person_is_adult :: (p: Person) -> bool {
     return p.age > 17;
 }
 
-create_xvideos_account :: (p: Person) {
-   if not person_is_adult(p) {
-      printf("ERROR: Cannot create xvideos account.\n");
-      printf("   The individual, `%s`, is underage. legal age is (>= 18)\n", p.name);
-      return;
-   }
-
-   printf("INFO: created new xvideos account for `%s`\n", p.age);
-   printf("  -> Subscribe for latest gay porn\n");
-}
-
 get_int :: () -> int {
     return 2000;
 }
