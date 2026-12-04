@@ -13,5 +13,7 @@ struct Target {
     usize pointer_size;
     usize pointer_align;
 
+    uint8 size_type_size; // size of a size type (usize|isize) in bits
+
     static Target native();
 };

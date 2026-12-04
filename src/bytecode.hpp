@@ -26,6 +26,8 @@ enum Bytecode_Opcode
     BC_SUB,
     BC_MUL,
     BC_DIV,
+    BC_CMP_LESS,
+    BC_CMP_GREATER,
     BC_TEST, // test for equality.
     BC_SHR,
     BC_SHL,
@@ -59,6 +61,7 @@ enum Bytecode_Opcode
 
 constexpr int BC_IMM_FLOAT_ARG = 1 << 0;
 constexpr int BC_ARI_RHS_IMM = 1 << 1;
+constexpr int BC_ARI_IS_ON_POINTER = 1 << 2;
 
 struct Bytecode_Instruction
 {
@@ -74,12 +77,15 @@ struct Bytecode_Instruction
     int options = 0;
 
     static Bytecode_Instruction store_stack(Type_Info *type, uint64 offset, uint64 index, Bytecode_RegId expr);
+    static Bytecode_Instruction alloc_stack(Bytecode_Stack_Alloc alloc);
     static Bytecode_Instruction load_stack(Type_Info *type, uint64 offset, uint64 index, Bytecode_RegId dst);
     static Bytecode_Instruction jmp_if_not(Bytecode_RegId expr, Label lbl, Type_Info *type);
     static Bytecode_Instruction jmp_if(Bytecode_RegId expr, Label lbl, Type_Info *type);
     static Bytecode_Instruction jmp(Label lbl);
     static Bytecode_Instruction test(Bytecode_RegId a1, Bytecode_RegId a2, Bytecode_RegId dst, Type_Info *type, int options = 0);
     static Bytecode_Instruction put_label(Label label);
+    static Bytecode_Instruction block_start();
+    static Bytecode_Instruction block_end();
 };
 
 struct Bytecode_Memory
@@ -137,6 +143,7 @@ struct Bytecode_Compiler
     Bytecode_Machine *machine;
     Bytecode_Procedure *current_proc;
     Semantic_Store *store;
+    Arr<uint8> string_scratch_pad;
 
     Bytecode_Compiler(Compiler_Context *compiler, Bytecode_Machine *machine);
     void compile_node(Ast_Node *node);

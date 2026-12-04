@@ -82,7 +82,7 @@ struct Semantic_Analyzer
     void add_worker(Ast_Declaration *waiting_for, Worker worker);
     void restart_workers(Ast_Declaration *decl);
 
-    void gather_procedure_overloads(Ast_Program *program);
+    void gather_procedure_overload_info(Ast_Program *program);
 
     Worker::Status check_statement(Ast_Node *node);
     Worker::Status check_block(Ast_Node *node);
@@ -95,11 +95,13 @@ struct Semantic_Analyzer
     Worker::Status check_while_loop(Ast_Node *node);
     Worker::Status check_break(Ast_Node *node);
     Worker::Status check_continue(Ast_Node *node);
+    Worker::Status check_return(Ast_Node *node);
     Worker::Status check_function_call(Ast_Node *node);
     Worker::Status check_binary_expression(Ast_Node *node);
     Worker::Status resolve_type(Ast_Node *type_node);
     Worker::Status check_member_access(Ast_Node *node);
     Worker::Status check_struct_literal(Ast_Node *node);
+    Worker::Status check_single_overload_decl_call(Ast_Function_Call *node);
 
     void enter_scope(Ast_Block *block, Ast_Scope_Kind kind);
     void leave_scope();

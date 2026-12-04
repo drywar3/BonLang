@@ -125,12 +125,14 @@ namespace mini
         T &operator[](usize index)
         {
             MINI_ASSERT(base_ != nullptr,);
+            MINI_ASSERT(index < count(), "Invalid index (%zu). count (%zu)", index, count());
             return base_[index];
         }
 
         const T &operator[](usize index) const
         {
             MINI_ASSERT(base_ != nullptr,);
+            MINI_ASSERT(index < count(), "Invalid index (%zu). count (%zu)", index, count());
             return base_[index];
         }
 

@@ -243,20 +243,17 @@ auto Lexer::next_token() -> Expect<Token, Diagnostic>
     prev_off = off;
     prev_col = col;
 
-    if (is_prefix(this, "c\"")) {
-        next(this);
-        next(this);
-        while (!is_done() and current(this) != '"') {
-            next(this);
-        }
-        next(this);
-        return Token(LIT_Cstring, lexer_get_locus(this));
-    }
-
     if (current(this) == '"') {
-        next(this);
-        while (!is_done() and current(this) != '"') {
-            next(this);
+        auto prev = next(this);
+        while (!is_done()) {
+            if (current(this) == '"') {
+                if (prev == '\\') {
+                    prev = next(this);
+                    continue;
+                }
+                break;
+            }
+            prev = next(this);
         }
         next(this);
         return Token(LIT_String, lexer_get_locus(this));

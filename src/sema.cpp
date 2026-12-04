@@ -61,7 +61,7 @@ bool Sema::analyze_program(Ast_Program *program)
 
     if (!run_reconnaissance(program)) return false;
 
-    gather_procedure_overloads(program);
+    gather_procedure_overload_info(program);
 
     for (auto stmt : program->nodes.body.iter()) {
         Worker::Status status = check_statement(stmt);
@@ -165,8 +165,13 @@ bool Sema::shallow_analyze_declaration(Ast_Node *node)
 
     auto initializer      = decl->expression;
     auto is_constant_decl = decl->flags & DECL_IS_CONSTANT;
-    decl->src_scope = current_scope;
-    decl->sema = this;
+    decl->src_scope       = current_scope;
+    decl->sema            = this;
+    decl->bcinfo.is_global = current_scope == global_scope;
+    decl->bcinfo.global_index = compiler->machine.add_global({
+        .name = decl->name.value,
+        .is_procedure = is_constant_decl and initializer->kind == AST_Lambda,
+    });
 
     if (is_constant_decl and initializer->kind == AST_Lambda) return shallow_analyze_procedure(node);
 
@@ -194,10 +199,11 @@ bool Sema::shallow_analyze_procedure(Ast_Node *node)
     auto decl = static_cast<Ast_Declaration *>(node);
     assert(decl);
     assert(decl->expression);
-    // auto lambda = static_cast<Ast_Lambda *>(decl->expression);
+    auto lambda = static_cast<Ast_Lambda *>(decl->expression);
 
-    if (decl->state == Ast_Decl_State::Resolved) return true;
+    //if (decl->state == Ast_Decl_State::Resolved) return true;
 
+    decl->kind   = Ast_Decl_Kind::Procedure;
     decl->flags |= DECL_IS_OVERLOADABLE;
 
     if (auto existing_decl =
@@ -207,14 +213,19 @@ bool Sema::shallow_analyze_procedure(Ast_Node *node)
         }
 
         if (!(existing_decl->flags & DECL_IS_OVERLOADABLE)) {
-            compiler->report_error(
-                decl->name.locus,
-                String::build(
-                    allocator,
-                    "Redefinition of `%.*s` as another kind of symbol",
-                    SV(decl->name.value))
-                    .data(),
-                SYMBOL_REDECL);
+            if (existing_decl->kind == Ast_Decl_Kind::Procedure) {
+                compiler->report_error(decl->name.locus,
+                    "Attempt to overload !external procedure", SYMBOL_REDECL);
+            } else {
+                compiler->report_error(
+                    decl->name.locus,
+                    String::build(
+                        allocator,
+                        "Redefinition of `%.*s` as another kind of symbol",
+                        SV(decl->name.value))
+                        .data(),
+                    SYMBOL_REDECL);
+            }
             compiler->report_info(existing_decl->name.locus,
                                   "... First definition is here");
             return false;
@@ -223,6 +234,10 @@ bool Sema::shallow_analyze_procedure(Ast_Node *node)
         decl->prime_decl = existing_decl;
         existing_decl->overloads.append(decl);
         return true;
+    }
+
+    if (lambda->prototype.flags & LAMBDA_IS_EXTERNAL) {
+        decl->flags &= ~DECL_IS_OVERLOADABLE;
     }
 
     decl->overloads = {allocator};
@@ -246,6 +261,7 @@ Worker::Status Sema::check_statement(Ast_Node *node)
     case AST_While:           return check_while_loop(node);
     case AST_Break:           return check_break(node);
     case AST_Continue:        return check_continue(node);
+    case AST_Return:          return check_return(node);
     default:
         return check_expression(node);
     }
@@ -296,6 +312,20 @@ Worker::Status Sema::check_expression(Ast_Node *node)
                                                               ident->value)) {
             // TODO: if the type is a procedure set, it's probably best the user
             // disambiguiates the reference.
+            if (decl->kind == Ast_Decl_Kind::Procedure and proc_overload_context.has_value()) {
+                //printf("(%.*s) overload count = %zu\n", SV(ident->value), decl->prime_decl->overloads.count());
+                for (auto overload : decl->prime_decl->overloads.list()) {
+                    assert(overload->resolved_type);
+                    auto proc_type = static_cast<Procedure_Type_Info*>(overload->resolved_type);
+                    if (proc_type->can_accomodate_call_from(store, *proc_overload_context)) {
+                        ident->resolved_type = proc_type;
+                        ident->src_decl = overload;
+                        ident->defined_in_scope = current_scope;
+                        return Worker::Status::Done;
+                    }
+                }
+            }
+
             if (decl->state == Ast_Decl_State::Resolving) {
                 compiler->report_error(
                     ident->locus,
@@ -443,8 +473,7 @@ Worker::Status Sema::check_declaration(Ast_Node *node)
     auto decl = static_cast<Ast_Declaration *>(node);
 
     if (current_scope != global_scope) {
-        if (!shallow_analyze_declaration(decl))
-            return Worker::Status::Failed;
+        if (!shallow_analyze_declaration(decl)) return Worker::Status::Failed;
     }
 
     if (decl->expression and decl->expression->kind == AST_Lambda)                  return check_procedure(node);
@@ -586,6 +615,7 @@ Worker::Status check_procedure_worker(Semantic_Analyzer *sema, Ast_Node *node)
             return status;
         }
     }
+
     sema->compiler->bcc.compile_declaration(decl);
     sema->restart_workers(decl);
     return Worker::Status::Done;
@@ -604,14 +634,18 @@ Worker::Status Sema::check_procedure(Ast_Node *node)
         leave_scope();
     };
 
-    auto status = check_lambda_prototype(*this, decl, &lambda->prototype);
-    if (status != Worker::Status::Done) {
-        if (status == Worker::Status::Failed) decl->state = Ast_Decl_State::Failed;
-        return status;
-    }
+    //if (!decl->resolved_type) {
+        auto status = check_lambda_prototype(*this, decl, &lambda->prototype);
+        if (status != Worker::Status::Done) {
+            if (status == Worker::Status::Failed) decl->state = Ast_Decl_State::Failed;
+            return status;
+        }
+    //}
+
+    lambda->scope.expected_return_type = static_cast<Ast_Type*>(lambda->prototype.return_type);
 
     decl->state = Ast_Decl_State::Resolved;
-    decl->kind = Ast_Decl_Kind::Procedure;
+    decl->kind  = Ast_Decl_Kind::Procedure;
     return check_procedure_worker(this, node);
 }
 
@@ -625,6 +659,7 @@ Worker::Status Sema::check_struct_definition(Ast_Node *node)
 {
     assert(node);
     auto decl = static_cast<Ast_Declaration *>(node);
+    if (decl->state == Ast_Decl_State::Resolved) return Worker::Status::Done;
     assert(decl->expression);
     auto struct_def = static_cast<Ast_Struct_Definition *>(decl->expression);
     enter_scope(&struct_def->scope, Ast_Scope_Kind::Struct);
@@ -639,12 +674,18 @@ Worker::Status Sema::check_struct_definition(Ast_Node *node)
 
     for (const auto field_decl : struct_def->fields.iter()) {
         auto status = check_declaration(field_decl);
-        if (!status) return status; // !QuickBail
+        if (!status) {
+            if (status == Worker::Status::Pending) {
+                decl->state = Ast_Decl_State::Unresolved;
+            } else {
+                decl->state = Ast_Decl_State::Failed;
+            }
+            return status; // !QuickBail
+        }
     }
 
     auto type_info = Struct_Type_Info{.name=decl->name.value, .fields={allocator}};
     type_info.kind = Type_Info_Kind::Struct;
-
     usize current_offset = 0;
     for (const auto field_decl : struct_def->fields.iter()) {
         auto field_type_info = field_decl->resolved_type;
@@ -727,14 +768,15 @@ Worker::Status Sema::check_block(Ast_Node *node)
     assert(node);
     auto block = static_cast<Ast_Block *>(node);
 
+    bool should_leave_scope = false;
     if (block->restart_point == -1) {
         enter_scope(block, Ast_Scope_Kind::Block);
+        should_leave_scope = true;
     }
 
     defer
     {
-        if (block->restart_point == -1)
-            leave_scope();
+        if (should_leave_scope) leave_scope();
     };
 
     usize start = 0;
@@ -764,57 +806,125 @@ bool can_refer_to_declaration(Ast_Node *node)
     }
 }
 
-Worker::Status check_function_call_worker(Semantic_Analyzer *sema, Ast_Node *node)
+Worker::Status Sema::check_single_overload_decl_call(Ast_Function_Call *fcall)
+{
+    auto callee = fcall->callee;
+    auto args = fcall->args;
+    auto decl = callee->src_decl;
+    assert(decl->kind == Ast_Decl_Kind::Procedure and decl->overloads.count() == 1);
+
+    auto proc_type = static_cast<Procedure_Type_Info*>(decl->resolved_type);
+
+    usize argument_count = args.count();
+    if (argument_count < proc_type->arity.min) {
+        compiler->report_error(fcall->locus,
+            String::build(allocator,
+                "Insufficient arguments to procedure call. (expected at least %zu args; got %zu)",
+                proc_type->arity.min,
+                argument_count).data(), TYPE_MISMATCH);
+        return Worker::Status::Failed;
+    } else if (argument_count > proc_type->arity.max and !proc_type->is_variadic) {
+        compiler->report_error(fcall->locus,
+            String::build(allocator,
+                "Too many arguments to procedure call. (expected at most %zu args; got %zu)",
+                proc_type->arity.max,
+                argument_count).data(), TYPE_MISMATCH);
+        return Worker::Status::Failed;
+    }
+
+    fcall->resolved_type = proc_type->return_type;
+    callee->resolved_type = proc_type;
+    Procedure_Arity arity = proc_type->arity;
+
+    for (usize n = 0; n < argument_count; n++) { // !TODO: this does not account for reentrance
+        auto arg = args[n];
+        auto arg_expr = arg.value;
+        if (n < arity.max) {
+            auto wanted_type = proc_type->parameter_types[n];
+            auto save = swap_type_context(wanted_type);
+            auto status = check_expression(arg_expr);
+            swap_type_context(save);
+            if (!status) return status;
+            auto received_type = arg_expr->resolved_type;
+            assert(wanted_type);
+            assert(received_type);
+            if (!types_are_strictly_compatible(store, wanted_type, received_type)) {
+                report_type_mismatch(this, {}, arg_expr->locus, wanted_type, received_type);
+                return Worker::Status::Failed;
+            }
+
+            if (received_type == store->comptime_string_type) todo();
+        } else {
+            auto status = check_expression(arg_expr);
+            if (!status) return status;
+            auto received_type = arg_expr->resolved_type;
+            if (received_type == store->comptime_string_type) {
+                compiler->report_error(fcall->locus,
+                    String::build(allocator,
+                        "Failed to determine the type of the literal (*const uint8 or string)").data(), TYPE_MISMATCH);
+                return Worker::Status::Failed;
+            }
+        }
+    }
+
+    return Worker::Status::Done;
+}
+
+Worker::Status Sema::check_function_call(Ast_Node *node)
 {
     assert(node and node->kind == AST_Function_Call);
     auto fcall = static_cast<Ast_Function_Call*>(node);
     auto callee = fcall->callee;
-    auto &args = fcall->args;
+    auto args = fcall->args;
 
-    Arr<Ast_Node*> arg_types{sema->allocator};
-    defer { arg_types.destroy(); };
-
-    for (auto arg : args.iter()) {
-        switch (arg.kind) {
-        case CALL_ARG_POSITIONAL: {
-            auto value = arg.value;
-            arg_types.append(value);
-        } break;
-        default: todo();
-        }
-    }
-
-    auto save = sema->proc_overload_context;
-    sema->proc_overload_context = arg_types;
-    auto status = sema->check_expression(callee);
-    sema->proc_overload_context = save;
+    //auto save = sema->proc_overload_context;
+    //sema->proc_overload_context = arg_types;
+    auto status = check_expression(callee);
+    //sema->proc_overload_context = save;
     if (!status) {
-/*
-        if (status == Worker::Status::Pending) {
-            for (auto decl : status.waiting_on_declarations.iter()) {
-                sema->add_worker(decl, Worker(sema, decl, node, sema->current_scope, check_function_call_worker));
-            }
-            status.waiting_on_declarations.clear();
-        }
-*/
         return status;
     }
 
     if (auto decl = callee->src_decl) {
-        assert(decl->resolved_type);
-        assert(decl->prime_decl);
-        assert(decl->flags & DECL_IS_OVERLOADABLE);
+        if (decl->kind == Ast_Decl_Kind::Procedure and decl->prime_decl->overloads.count() == 1) {
+            return check_single_overload_decl_call(fcall);
+        }
+
+        for (auto arg : args.iter()) {
+            switch (arg.kind) {
+            case CALL_ARG_POSITIONAL: {
+                auto value = arg.value;
+                auto status = check_expression(value);
+                if (!status) return status;
+            } break;
+            default: todo();
+            }
+        }
+
+        Arr<Ast_Node*> arg_types{allocator};
+        defer { arg_types.destroy(); };
+        for (auto arg : args.iter()) {
+            switch (arg.kind) {
+            case CALL_ARG_POSITIONAL: {
+                auto value = arg.value;
+                arg_types.append(value);
+            } break;
+            default: todo();
+            }
+        }
+
+        assert(decl->kind == Ast_Decl_Kind::Procedure); // !Check
         for (auto overload : decl->prime_decl->overloads.list()) {
             auto proc_type = static_cast<Procedure_Type_Info*>(overload->resolved_type);
-            if (proc_type->can_accomodate_call_from(sema->store, arg_types)) {
-                callee->src_decl = overload;
-                callee->resolved_type = overload->resolved_type;
+            if (proc_type->can_accomodate_call_from(store, arg_types)) {
                 node->resolved_type = proc_type->return_type;
+                callee->src_decl = overload;
+                callee->resolved_type = proc_type;
                 usize n = 0;
                 for (auto arg : arg_types.iter()) {
                     if (n >= proc_type->arity.max) {
-                        if (proc_type->is_variadic and arg->resolved_type == sema->store->comptime_string_type) {
-                            sema->compiler->report_error(
+                        if (proc_type->is_variadic and arg->resolved_type == store->comptime_string_type) {
+                            compiler->report_error(
                                 arg->locus, "Cannot infer which string type to pick here. please cast it to a specific string type", TYPE_MISMATCH);
                             return Worker::Status::Failed;
                         }
@@ -822,11 +932,11 @@ Worker::Status check_function_call_worker(Semantic_Analyzer *sema, Ast_Node *nod
                         continue;
                     }
 
-                    if (arg->resolved_type == sema->store->comptime_string_type) {
-                        if (proc_type->parameter_types[n] == sema->store->const_uint8_pointer_type) {
-                            arg->resolved_type = sema->store->const_uint8_pointer_type;
-                        } else if (proc_type->parameter_types[n] == sema->store->string_type) {
-                            arg->resolved_type = sema->store->string_type;
+                    if (arg->resolved_type == store->comptime_string_type) {
+                        if (proc_type->parameter_types[n] == store->const_uint8_pointer_type) {
+                            arg->resolved_type = store->const_uint8_pointer_type;
+                        } else if (proc_type->parameter_types[n] == store->string_type) {
+                            arg->resolved_type = store->string_type;
                         } else unreachablex();
                     }
                     n += 1;
@@ -834,13 +944,14 @@ Worker::Status check_function_call_worker(Semantic_Analyzer *sema, Ast_Node *nod
                 return Worker::Status::Done;
             }
         }
-        sema->compiler->report_error(callee->locus,
-            String::build(sema->allocator, "No matching call to `%.*s`", SV(decl->name.value)).data(), UNDEFINED_SYMBOL);
+        compiler->report_error(callee->locus,
+            String::build(allocator, "No matching call to `%.*s`", SV(decl->name.value)).data(), UNDEFINED_SYMBOL);
         return Worker::Status::Failed;
     } else todo();
     todo();
 }
 
+/*
 Worker::Status Sema::check_function_call(Ast_Node *node)
 {
     assert(node and node->kind == AST_Function_Call);
@@ -860,71 +971,8 @@ Worker::Status Sema::check_function_call(Ast_Node *node)
     }
 
     return check_function_call_worker(this, node);
-    // auto status = check_expression(callee);
-    // if (!status) {
-    //     if (status == Worker::Status::Pending) {
-    //         for (auto decl : status.waiting_on_declarations.iter()) {
-    //             add_worker(decl, Worker(this, decl, node, current_scope, check_function_call_worker));
-    //         }
-    //         status.waiting_on_declarations.clear();
-    //     }
-    //     return status;
-    // }
-    //
-    // Arr<Ast_Node*> arg_types{allocator};
-    // defer { arg_types.destroy(); };
-    //
-    // for (auto arg : args.iter()) {
-    //     switch (arg.kind) {
-    //     case CALL_ARG_POSITIONAL: {
-    //         auto value = arg.value;
-    //         arg_types.append(value);
-    //     } break;
-    //     default: todo();
-    //     }
-    // }
-    //
-    //
-    // if (auto decl = callee->src_decl) {
-    //     assert(decl->resolved_type);
-    //     assert(decl->flags & DECL_IS_OVERLOADABLE);
-    //     for (auto overload : decl->prime_decl->overloads.list()) {
-    //         auto proc_type = static_cast<Procedure_Type_Info*>(overload->resolved_type);
-    //         if (proc_type->can_accomodate_call_from(store, arg_types)) {
-    //             callee->src_decl = overload;
-    //             callee->resolved_type = overload->resolved_type;
-    //             node->resolved_type = proc_type->return_type;
-    //             usize n = 0;
-    //             for (auto arg : arg_types.iter()) {
-    //                 if (n >= proc_type->arity.max) {
-    //                     if (proc_type->is_variadic and arg->resolved_type == store->comptime_string_type) {
-    //                         compiler->report_error(
-    //                             arg->locus, "Cannot infer which string type to pick here. please cast it to a specific string type", TYPE_MISMATCH);
-    //                         return Worker::Status::Failed;
-    //                     }
-    //                     n += 1;
-    //                     continue;
-    //                 }
-    //
-    //                 if (arg->resolved_type == store->comptime_string_type) {
-    //                     if (proc_type->parameter_types[n] == store->const_uint8_pointer_type) {
-    //                         arg->resolved_type = store->const_uint8_pointer_type;
-    //                     } else if (proc_type->parameter_types[n] == store->string_type) {
-    //                         arg->resolved_type = store->string_type;
-    //                     } else unreachablex();
-    //                 }
-    //                 n += 1;
-    //             }
-    //
-    //             return Worker::Status::Done;
-    //         }
-    //     }
-    //     compiler->report_error(callee->locus, String::build(allocator, "No matching call to `%.*s`", SV(decl->name.value)).data(), UNDEFINED_SYMBOL);
-    //     return Worker::Status::Failed;
-    // } else todo();
-    //
-    // todo();
 }
+*/
 
 bool is_compatible_with_equal_operator(Type_Info *type)
 {
@@ -954,6 +1002,24 @@ Worker::Status Sema::check_binary_expression(Ast_Node *node)
     case Ast_Operator::Sub:
     case Ast_Operator::Star:
     case Ast_Operator::Div: {
+/*
+        bool is_add_or_sub = binop->op == Ast_Operator::Add or binop->op == Ast_Operator::Sub;
+        if (is_add_or_sub and
+            ((left_type->is_typed_pointer() and right_type->is_integer_like()) or
+             (right_type->is_typed_pointer() and left_type->is_integer_like())))
+        {
+            if (right_type->is_typed_pointer()) {
+                auto x = binop->left;
+                binop->left = binop->right;
+                binop->right = x;
+                node->resolved_type = right_type;
+            } else {
+                node->resolved_type = left_type;
+            }
+            node->flags |= NODE_IS_POINTER_ARI;
+            return Worker::Status::Done;
+        }
+*/
         if (!types_are_strictly_compatible(store, left_type, right_type)) {
             compiler->report_error(node->locus, "Invalid operands to binary operation (TODO: Show types of operands)");
             return Worker::Status::Failed;
@@ -961,6 +1027,17 @@ Worker::Status Sema::check_binary_expression(Ast_Node *node)
         node->resolved_type = left_type;
         return Worker::Status::Done;
     } break;
+
+    case Ast_Operator::Less:
+    case Ast_Operator::Greater: {
+        if (!types_are_strictly_compatible(store, left_type, right_type)) {
+            compiler->report_error(node->locus, "Invalid operands to binary operation (TODO: Show types of operands)");
+            return Worker::Status::Failed;
+        }
+        node->resolved_type = store->bool_type;
+        return Worker::Status::Done;
+    } break;
+
     case Ast_Operator::Equals: {
         assert(is_compatible_with_equal_operator(left_type) and is_compatible_with_equal_operator(right_type));
         assert(left_type == right_type);
@@ -1196,6 +1273,45 @@ Worker::Status Sema::check_continue(Ast_Node *node)
     return Worker::Status::Done;
 }
 
+Worker::Status Sema::check_return(Ast_Node *node)
+{
+    assert(node and node->kind == AST_Return);
+    auto ret = static_cast<Ast_Return*>(node);
+
+    auto proc_scope = find_first_scope(current_scope, Ast_Scope_Kind::Procedure);
+    if (!proc_scope) {
+        compiler->report_error(node->locus,
+            "Return statement cannot appear outside of a procedure");
+        return Worker::Status::Failed;
+    }
+    Type_Info *wanted_type = nullptr;
+    if (proc_scope->expected_return_type) wanted_type = proc_scope->expected_return_type->resolved_type;
+    else wanted_type = store->void_type;
+
+    assert(wanted_type);
+    node->resolved_type = wanted_type;
+    if (ret->value) {
+        auto save = swap_type_context(wanted_type);
+        auto status = check_expression(ret->value);
+        swap_type_context(save);
+        if (!status) return status;
+        auto received_type = ret->value->resolved_type;
+        if (!types_are_strictly_compatible(store, wanted_type, received_type)) {
+            report_type_mismatch(this, {}, ret->value->locus,
+                                 wanted_type, received_type);
+            return Worker::Status::Failed;
+        }
+        return Worker::Status::Done;
+    } else {
+        if (wanted_type != store->void_type) {
+            compiler->report_error(node->locus,
+                "Cannot return a value out of a procedure that returns void");
+            return Worker::Status::Failed;
+        }
+        return Worker::Status::Done;
+    }
+}
+
 void resolve_primitive_type(Sema &sema, Ast_Primitive_Type *type)
 {
     switch (type->kind) {
@@ -1220,6 +1336,20 @@ void resolve_primitive_type(Sema &sema, Ast_Primitive_Type *type)
     case Ast_Primitive_Type::Float32:
         type->resolved_type = sema.store->float32_type;
         break;
+    case Ast_Primitive_Type::Void:
+        type->resolved_type = sema.store->void_type;
+        break;
+    case Ast_Primitive_Type::Isize:
+    case Ast_Primitive_Type::Usize: {
+        bool is_signed = type->kind == Ast_Primitive_Type::Isize;
+        Type_Info *res = nullptr;
+        switch (sema.compiler->target.size_type_size) {
+        case 64: res = (is_signed) ? sema.store->int64_type : sema.store->uint64_type; break;
+        default: unreachablex();
+        }
+        assert(res);
+        type->resolved_type = res;
+    } break;
     default:
         todo();
     }
@@ -1232,6 +1362,7 @@ Worker::Status Sema::resolve_type(Ast_Node *type_node)
         auto status = check_expression(type_node);
         if (!status) return status;
         auto resolved_type = type_node->resolved_type;
+        assert(resolved_type);
         if (resolved_type->kind != Type_Info_Kind::Struct) {
             compiler->report_error(type_node->locus, "Expected a type", TYPE_MISMATCH);
             return Worker::Status::Failed;
@@ -1239,8 +1370,7 @@ Worker::Status Sema::resolve_type(Ast_Node *type_node)
         return Worker::Status::Done;
     } break;
 
-    case AST_Type:
-        break;
+    case AST_Type: break;
     default:
         unreachablex();
     }
@@ -1383,10 +1513,42 @@ void Sema::restart_workers(Ast_Declaration *decl)
         if (workers.empty()) {
             this->workers.erase(decl);
         }
+    } else if (decl->state == Ast_Decl_State::Failed) {
+        this->workers.erase(decl);
     } else todo();
 }
 
 Worker::Status check_statement_worker(Semantic_Analyzer *sema, Ast_Node *node)
 {
     return sema->check_statement(node);
+}
+
+void Sema::gather_procedure_overload_info(Ast_Program *program)
+{
+    for (auto node : program->nodes.body.iter()) {
+        if (node->kind == AST_Declaration) {
+            auto decl = static_cast<Ast_Declaration*>(node);
+            if (decl->kind == Ast_Decl_Kind::Procedure) {
+                auto lambda = static_cast<Ast_Lambda*>(decl->expression);
+                decl->flags |= DECL_PROC_BODY_IS_UNRESOLVED;
+                auto block = Ast_Block{allocator};
+                block.parent = current_scope;
+                current_scope = &block;;
+                auto status = check_lambda_prototype(*this, decl, &lambda->prototype);
+                current_scope = block.parent;
+                usize count = 0;
+                while (!status) {
+                    if (count >= 130) todo();
+                    if (status == Worker::Status::Pending) {
+                        for (auto _decl : status.waiting_on_declarations.iter()) {
+                            status = check_declaration(_decl);
+                            if (!status) continue;
+                            status = check_lambda_prototype(*this, decl, &lambda->prototype);
+                        }
+                    } else todo();
+                }
+                decl->state = Ast_Decl_State::Resolved;
+            }
+        }
+    }
 }

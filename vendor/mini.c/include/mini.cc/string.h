@@ -80,6 +80,14 @@ namespace mini
             MINI_FREE(a, string);
         }
 
+        void append_bytes(const uint8 *bytes, usize count)
+        {
+            MINI_ASSERT(base_ != nullptr, "invalid base pointer");
+            for (usize n = 0; n < count; n++) {
+                mini_array_append(base_, bytes[n]);
+            }
+        }
+
         void clear()
         {
             MINI_ASSERT(base_ != nullptr, "invalid base pointer");

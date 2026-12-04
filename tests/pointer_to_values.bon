@@ -1,12 +1,4 @@
 
-hello :: () -> int {
-      printf("barbaz\n");
-}
-
-hello :: (x: int) -> int {
-      printf("foobar\n");
-}
-
 main :: () -> int {
     x : int;
     px := *x;
@@ -27,9 +19,6 @@ main :: () -> int {
     printf("pt^.y    = %d\n", pt^.y);
     printf("thing.y  = %d\n", thing.y);
     printf("pt.y     = %d\n", pt.y);
-
-    hello(x);
-    hello();
 }
 
 printf :: (fmt: *const uint8, args...) -> int !external;
@@ -38,3 +27,5 @@ Thing :: struct {
     x: int;
     y: int;
 }
+
+Other :: struct {}

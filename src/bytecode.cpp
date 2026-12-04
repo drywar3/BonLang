@@ -50,7 +50,8 @@ Bytecode_Procedure *Bytecode_Machine::alloc_proc(Bytecode_Procedure proc)
 }
 
 Bytecode_Compiler::Bytecode_Compiler(Compiler_Context *compiler, Bytecode_Machine *machine)
-    : allocator(compiler->allocator), compiler(compiler), machine(machine), store(&compiler->store)
+    : allocator(compiler->allocator), compiler(compiler), machine(machine), store(&compiler->store),
+      string_scratch_pad(compiler->allocator)
 {
 }
 
@@ -62,18 +63,36 @@ void Bytecode_Compiler::compile_node(Ast_Node *node)
     case AST_If:          return compile_if(static_cast<Ast_If*>(node));
     case AST_For:         return compile_for_loop(static_cast<Ast_For_Loop*>(node));
     case AST_While:       return compile_while_loop(static_cast<Ast_While_Loop*>(node));
+
     case AST_Break: {
         auto break_ = static_cast<Ast_Break*>(node);
         assert(current_proc);
         assert(break_->target);
         current_proc->add_instruction(I::jmp(break_->target->break_out));
     } break;
+
     case AST_Continue: {
         auto continue_ = static_cast<Ast_Continue*>(node);
         assert(current_proc);
         assert(continue_->target);
         current_proc->add_instruction(I::jmp(continue_->target->break_in));
     } break;
+
+    case AST_Return: {
+        auto ret = static_cast<Ast_Return*>(node);
+
+        Bytecode_Instruction inst = {
+            .opcode = BC_RETURN,
+            .type_info = node->resolved_type,
+        };
+
+        if (ret->value) {
+            auto value = compile_expression(ret->value);
+            inst.arg0 = value;
+        }
+        current_proc->add_instruction(inst);
+    } break;
+
     default: {
         compile_expression(node);
         return;
@@ -91,15 +110,8 @@ void Bytecode_Compiler::compile_declaration(Ast_Declaration *decl)
     }
 
     assert(decl->src_scope != decl->sema->global_scope);
-
     decl->bcinfo.stack_alloc = current_proc->stack_alloc(decl->resolved_type);
-    current_proc->add_instruction({
-        .opcode = BC_ALLOC_STACK,
-        .type_info = decl->resolved_type,
-        .arg0 = decl->bcinfo.stack_alloc.offset,
-        .arg1 = decl->bcinfo.stack_alloc.index,
-    });
-
+    current_proc->add_instruction(I::alloc_stack(decl->bcinfo.stack_alloc));
     if (decl->expression) {
         auto result = compile_expression(decl->expression);
         current_proc->add_instruction({
@@ -163,7 +175,10 @@ void Bytecode_Compiler::compile_if(Ast_If *if_)
 
     auto condition = compile_expression(if_->then.condition);
     current_proc->instructions.append(I::jmp_if_not(condition, else_label, if_->then.condition->resolved_type));
+
+    current_proc->add_instruction(I::block_start());
     compile_node(if_->then.statement);
+    current_proc->add_instruction(I::block_end());
 
     assert(if_->branches.empty());
     current_proc->instructions.append(I::jmp(merge_label));
@@ -244,6 +259,14 @@ Bytecode_RegId Bytecode_Compiler::compile_expression(Ast_Node *node)
 
     case AST_Function_Call: {
         auto fcall  = static_cast<Ast_Function_Call*>(node);
+
+        Bytecode_Stack_Alloc temp = {};
+
+        if (fcall->resolved_type != store->void_type) {
+            temp = current_proc->stack_alloc(fcall->resolved_type);
+            current_proc->add_instruction(I::alloc_stack(temp));
+        }
+
         auto callee = compile_expression(fcall->callee);
         Arr<std::pair<Type_Info*, Bytecode_RegId>> args{allocator};
         for (auto arg : fcall->args.iter()) {
@@ -256,7 +279,12 @@ Bytecode_RegId Bytecode_Compiler::compile_expression(Ast_Node *node)
         for (auto [type, reg] : args.iter()) {
             current_proc->add_instruction({.opcode = BC_LOAD_ARG, .type_info = type, .arg0 = reg});
         }
-        current_proc->add_instruction({.opcode = BC_DO_CALL, .type_info = node->resolved_type});
+        current_proc->add_instruction({
+            .opcode = BC_DO_CALL,
+            .type_info = node->resolved_type,
+            .arg0 = temp.offset,
+            .arg1 = temp.index,
+        });
         for (auto [_, reg] : args.iter()) {
             current_proc->free_register(reg);
         }
@@ -274,21 +302,23 @@ Bytecode_RegId Bytecode_Compiler::compile_expression(Ast_Node *node)
         auto type = node->resolved_type;
         assert(type != store->comptime_string_type);
         if (type == store->const_uint8_pointer_type) {
-            auto bytes = reinterpret_cast<uint8*>(string->value.data());
+            auto str_bytes = reinterpret_cast<uint8*>(string->value.data());
             auto count = string->value.count();
-            auto [address, found] = machine->find_or_insert_byte_sequence(bytes, count);
-            if (!found) {
-                // the sequence was not found so insert a null terminator.
-                machine->insert_byte_sequence((uint8[]){0}, 1); // !Fixme !TODO
-            }
+            string_scratch_pad.append_range(str_bytes, count);
+            string_scratch_pad.append(0);
+            auto [address, _] = machine->find_or_insert_byte_sequence(string_scratch_pad.data(), string_scratch_pad.count());
             current_proc->add_instruction({.opcode = BC_LOAD_DATA, .type_info = type, .dst = dst, .arg0 = address});
+            string_scratch_pad.clear();
         } else {
-            todo(); // unhandled case
-            auto bytes = reinterpret_cast<uint8*>(string->value.data());
+            //todo(); // unhandled case
+            auto str_bytes = reinterpret_cast<uint8*>(string->value.data());
             auto count = string->value.count();
-            usize address = machine->insert_byte_sequence(bytes, count);
-            machine->insert_byte_sequence(reinterpret_cast<uint8*>(&count), sizeof(count));
+
+            string_scratch_pad.append_range(str_bytes, count);
+            string_scratch_pad.append_range(reinterpret_cast<uint8*>(&count), sizeof(count));
+            auto [address, _] = machine->find_or_insert_byte_sequence(string_scratch_pad.data(), string_scratch_pad.count());
             current_proc->add_instruction({.opcode = BC_LOAD_DATA, .type_info = type, .dst = dst, .arg0 = address});
+            string_scratch_pad.clear();
         }
     } break;
 
@@ -303,13 +333,19 @@ Bytecode_RegId Bytecode_Compiler::compile_expression(Ast_Node *node)
         case Ast_Operator::Sub:      opcode = BC_SUB; break;
         case Ast_Operator::Equals:   opcode = BC_TEST; break;
         case Ast_Operator::Assign:   opcode = BC_STORE_PTR; break;
+        case Ast_Operator::Less:     opcode = BC_CMP_LESS; break;
+        case Ast_Operator::Greater:  opcode = BC_CMP_GREATER; break;
         case Ast_Operator::Member_Access:   return compile_member_access(dst, node);
         default: todo();
         }
 
         auto left = compile_expression(binop->left);
         auto right = compile_expression(binop->right);
-        current_proc->add_instruction({.opcode = opcode, .type_info = type, .dst = dst, .arg0 = left, .arg1 = right});
+        I inst = {.opcode = opcode, .type_info = type, .dst = dst, .arg0 = left, .arg1 = right};
+        if (node->flags & NODE_IS_POINTER_ARI) {
+            inst.options |= BC_ARI_IS_ON_POINTER;
+        }
+        current_proc->add_instruction(inst);
     } break;
 
     case AST_Unary: {
@@ -330,13 +366,7 @@ Bytecode_RegId Bytecode_Compiler::compile_expression(Ast_Node *node)
     case AST_Struct_Literal: {
         auto struct_lit = static_cast<Ast_Struct_Literal*>(node);
         auto temp = current_proc->stack_alloc(struct_lit->resolved_type);
-        current_proc->add_instruction({
-            .opcode = BC_ALLOC_STACK,
-            .type_info = struct_lit->resolved_type,
-            .arg0 = temp.offset,
-            .arg1 = temp.index,
-        });
-
+        current_proc->add_instruction(I::alloc_stack(temp));
         current_proc->add_instruction({
             .opcode = BC_LOAD_STACK,
             .type_info = struct_lit->resolved_type,
@@ -672,3 +702,16 @@ Label Bytecode_Procedure::label_alloc()
 {
     return {.id = (int64)label_index++};
 }
+
+Bytecode_Instruction Bytecode_Instruction::alloc_stack(Bytecode_Stack_Alloc alloc)
+{
+    return {
+            .opcode = BC_ALLOC_STACK,
+            .type_info = alloc.type_info,
+            .arg0 = alloc.offset,
+            .arg1 = alloc.index,
+    };
+}
+
+Bytecode_Instruction I::block_start() { return {.opcode = BC_BSTART}; }
+Bytecode_Instruction I::block_end()   { return {.opcode = BC_BEND}; }

@@ -97,7 +97,7 @@ int main(int argc, char **argv)
             write(fd, output.data(), sizeof(char) * output.count());
             close(fd);
             printf("INFO: wrote output to tmpfile `%s`\n", buffer);
-            auto command = String::build(allocator, "cc -xc++ %s -o %.*s -w", buffer, SV(cmd.output_path));
+            auto command = String::build(allocator, "cc -xc++ %s -o %.*s -w -g", buffer, SV(cmd.output_path));
             append_libraries(&compiler, &command);
             if (system(command.data())) {
                 fprintf(stderr, "ERROR: %s\n", command.data());

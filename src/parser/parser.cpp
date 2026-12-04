@@ -198,6 +198,7 @@ Ast_Node *Parser::parse_statement()
     if (equals(SEP_Lbrace))    return parse_block();
     if (equals(KW_Break))      return parse_break();
     if (equals(KW_Continue))   return parse_continue();
+    if (equals(KW_Return))     return parse_return();
 
     if (can_begin_expression(current.kind, false)) {
         auto expr = parse_expression(false);
@@ -251,7 +252,8 @@ Ast_Node *Parser::parse_type()
 
     bool is_primitive = equals_one_of(
         {TK_Int, TK_Int8, TK_Int16, TK_Int32, TK_Int64, TK_Uint, TK_Uint8,
-         TK_Uint16, TK_Uint32, TK_Uint64, TK_Void, TK_Bool, TK_String, TK_Float32, TK_Float64});
+         TK_Uint16, TK_Uint32, TK_Uint64, TK_Void, TK_Bool, TK_String, TK_Float32, TK_Float64,
+         TK_Usize, TK_Isize});
 
     if (is_primitive) {
         auto type = allocate<Ast_Primitive_Type>(allocator);
@@ -260,6 +262,12 @@ Ast_Node *Parser::parse_type()
         Ast_Primitive_Type::Kind kind;
 
         switch (tok.kind) {
+        case TK_Usize:
+            kind = Ast_Primitive_Type::Usize;
+            break;
+        case TK_Isize:
+            kind = Ast_Primitive_Type::Isize;
+            break;
         case TK_Int:
             kind = Ast_Primitive_Type::Int32;
             break;
@@ -394,6 +402,8 @@ Ast_Operator get_operator_from_token(Token_Kind kind)
     case OP_Slash:    return Ast_Operator::Div;
     case OP_Equals:   return Ast_Operator::Equals;
     case OP_Assign:   return Ast_Operator::Assign;
+    case OP_Less:     return Ast_Operator::Less;
+    case OP_Greater:  return Ast_Operator::Greater;
     default:
         todo();
     }
@@ -418,20 +428,22 @@ bool can_begin_type_expression(Token_Kind kind)
     switch (kind) {
     case SEP_Lbracket:
         return true;
-    case TK_Int:        return true;
-    case TK_Int8:       return true;
-    case TK_Int16:      return true;
-    case TK_Int32:      return true;
-    case TK_Int64:      return true;
-    case TK_Uint8:      return true;
-    case TK_Uint16:     return true;
-    case TK_Uint32:     return true;
-    case TK_Uint64:     return true;
-    case TK_Void:       return true;
-    case TK_Bool:       return true;
-    case TK_String:     return true;
-    case TK_Float32:    return true;
-    case TK_Float64:    return true;
+    case TK_Int:
+    case TK_Int8:
+    case TK_Int16:
+    case TK_Int32:
+    case TK_Int64:
+    case TK_Uint8:
+    case TK_Uint16:
+    case TK_Uint32:
+    case TK_Uint64:
+    case TK_Void:
+    case TK_Bool:
+    case TK_String:
+    case TK_Float32:
+    case TK_Float64:
+    case TK_Usize:
+    case TK_Isize:
     case OP_Star:       return true;
     default:
         return false;
@@ -509,8 +521,9 @@ Opt<String> unescape_string_literal(Parser *p, Sv string, Locus locus)
             case 'b': new_string.append_fmt("\b"); break;
             case 'r': new_string.append_fmt("\r"); break;
             case 't': new_string.append_fmt("\t"); break;
-            case '0': new_string.append_fmt("\0"); break;
+            case '0': new_string.append_bytes(reinterpret_cast<const uint8*>("\0"), 1); break;
             case '\\': new_string.append_fmt("\\"); break;
+            case '"': new_string.append_fmt("\""); break;
             default:
                 p->compiler->report_error(
                     locus,
@@ -781,7 +794,7 @@ Ast_Node *Parser::parse_comparison(bool is_strictly_typehint)
         auto op     = get_operator_from_token(next().kind);
         auto right  = parse_assignement(false);
         auto binary = allocate<Ast_Binary>(
-            allocator, Ast_Node{.locus = left->locus.merge(right->locus)});
+            allocator, Ast_Node{.kind=AST_Binary, .locus = left->locus.merge(right->locus)});
         binary->left  = left;
         binary->right = right;
         binary->op    = op;
@@ -1054,4 +1067,23 @@ Ast_Node *Parser::parse_continue()
         allocate<Ast_Continue>(allocator),
         begin.merge(previous.locus),
         AST_Continue);
+}
+
+Ast_Node *Parser::parse_return()
+{
+    assert(equals(KW_Return));
+    auto begin = next().locus; // return;
+    auto ret = allocate<Ast_Return>(allocator);
+    if (!equals(SEP_Semi_Colon)) {
+        ret->value = parse_expression(false);
+        if (!ret->value) {
+            skip_to_one_of(true, {SEP_Semi_Colon});
+            return nullptr;
+        }
+    }
+    expect(SEP_Semi_Colon);
+    return annotate_node(
+        ret,
+        begin.merge(previous.locus),
+        AST_Return);
 }

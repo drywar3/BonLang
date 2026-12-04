@@ -56,6 +56,7 @@ struct Parser {
     Ast_Node *parse_while_loop_statement();
     Ast_Node *parse_break();
     Ast_Node *parse_continue();
+    Ast_Node *parse_return();
     bool parse_name(Ast_Name *name);
 
     Ast_Node *parse_primary(bool is_strictly_typehint);

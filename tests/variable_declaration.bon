@@ -1,27 +1,28 @@
 putchar :: (x: int) -> int !external;
 printf :: (fmt: *const uint8, args...) -> int !external;
 
-square :: (x : int) -> int {
+square :: (x : int) {
     printf("first square\n");
 }
 
-square :: (x: int, y: int) -> int {
+square :: (x: int, y: int) {
     printf("second square\n");
 }
 
-square :: (s: *const uint8) -> int {
+square :: (s: *const uint8) {
     printf("third square: `%s`\n", s);
 }
+
 
 main :: () {
     first := 10 * 10;
     second := first;
     is_raining := true;
 
-    x : *const uint8 = "2000";
+    x : string = "2000\0";
     y : *const uint8 = "2000"; // a c-style string with no length information.
 
-    printf("Bon appetite: %s\n", x);
+    printf("Bon appetite: %s\n", *x);
 
     if not is_raining {
         printf("it is raining\n");
@@ -34,6 +35,6 @@ main :: () {
 
     square(10);
     square(10, 10);
-    square(10, "foobar");
+    square("foobar");
     printf("-------------------------------------------\n");
 }

@@ -21,16 +21,20 @@ GetFrameTime :: () -> float !external;
 
 exit :: (code: int) !external;
 
+color :: (r: uint8, g: uint8, b: uint8, a: uint8) -> Color !external {
+    return .{ r = r; g = g; b = b; a = a };
+}
+
 main :: () -> int {
     InitWindow(800, 600, "Bon");
     x_pos := 20;
     y_pos := 20;
     while not WindowShouldClose() {
         x_pos = x_pos + 1;
-        //y_pos = y_pos + 1;
+        y_pos = y_pos + 1;
         BeginDrawing();
-        ClearBackground(Color.{ r = 255; g = 255; b = 255; a = 255; });
-        DrawRectangle(x_pos, y_pos, 50, 50,  Color.{ r = 30; g = 255; b = 30; a = 255; });
+        ClearBackground(color(255, 255, 255, 255));
+        DrawRectangle(x_pos, y_pos, 50, 50,  color(30, 255, 30, 255));
         EndDrawing();
     }
 }

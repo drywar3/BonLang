@@ -86,7 +86,7 @@ struct CCode_Context
             write("*");
         } break;
         case Type_Info_Kind::Void:    write("void"); break;
-        case Type_Info_Kind::Boolean: write("bool"); break;
+        case Type_Info_Kind::Boolean: write("int32_t"); break;
         case Type_Info_Kind::String:  write("__bon_string"); break;
         case Type_Info_Kind::Procedure: {
             write("typeof(");
@@ -156,8 +156,8 @@ struct CCode_Context
                 if (float_type->bits == 32) field = "float_value";
                 else field = "double_value";
             } break;
-//            case Type_Info_Kind::String:  field = "string_value"; break;
-            case Type_Info_Kind::String:
+            case Type_Info_Kind::String:  field = "string_value"; break;
+//            case Type_Info_Kind::String:
             case Type_Info_Kind::Struct:
             case Type_Info_Kind::Pointer:
             case Type_Info_Kind::Procedure: field = "pointer_value"; break;
@@ -192,10 +192,11 @@ String Bytecode_Machine::serialize_to_c()
     c.writeln("    double   double_value;");
     c.writeln("    double   float_value;");
     c.writeln("    uint8_t *pointer_value;");
-//    c.writeln("    __bon_string string_value;");
+    c.writeln("    __bon_string string_value;");
     c.writeln("};");
     c.writeln("");
     c.writeln("extern uint8_t __data_section[];");
+    c.writeln("extern \"C\" void *memset(void *a, int c, size_t n);");
     generate_forward_declarations(c);
     generate_type_declarations(c);
     generate_procedures(c);
@@ -204,6 +205,7 @@ String Bytecode_Machine::serialize_to_c()
     c.write("uint8_t __data_section[] = {");
     usize n = 0;
     for (uint8 byte : data_section.iter()) {
+        c.writeln("");
         if (n != 0) c.write(", ");
         c.write("0x%x", byte);
         if (isprint(byte)) {
@@ -277,9 +279,13 @@ void write_procedure_prologue(CCode_Context &c, Bytecode_Procedure &proc)
     if (proc.stack_allocations.count() > 0) {
         for (usize n = 0; n < proc.stack_allocations.count(); n++) {
             auto &alloc = proc.stack_allocations[n];
-            c.writet("");
+            c.write(TAB);
             c.write_type(alloc.type_info);
             c.writeln(" sp%zu_slot = {0};", alloc.index);
+            c.write(TAB);
+            c.write("memset(&sp%zu_slot, 0, sizeof(", alloc.index);
+            c.write_type(alloc.type_info);
+            c.writeln("));");
         }
     }
 }
@@ -296,7 +302,6 @@ void generate_procedure(CCode_Context &c, Bytecode_Procedure &proc)
         auto inst = proc.instructions[n];
         write_instruction(c, proc, inst);
     }
-    c.writeln(TAB"return {};");
     c.writeln("}");
 }
 
@@ -320,13 +325,21 @@ void write_instruction(CCode_Context &c, Bytecode_Procedure &proc, Bytecode_Inst
     } break;
 
     case BC_STORE_PTR: {
-        c.write_register(dst, inst.type_info, true);
-        c.write(" = ");
         c.write("(*("); c.write_type(inst.type_info); c.write("*)");
         c.write_register(inst.arg0, nullptr, false);
         c.write(" = ");
         c.write_register(inst.arg1, inst.type_info, false);
         c.writeln(");");
+
+        c.write(TAB);
+        c.write_register(dst, inst.type_info, true);
+        c.write(" = ");
+        if (inst.type_info->kind == Type_Info_Kind::Struct) {
+            c.write_register(inst.arg0, nullptr, false);
+        } else {
+            c.write_register(inst.arg0, inst.type_info, false);
+        }
+        c.writeln(";");
     } break;
 
     case BC_ALLOC_STACK: {
@@ -347,9 +360,43 @@ void write_instruction(CCode_Context &c, Bytecode_Procedure &proc, Bytecode_Inst
         c.writeln(";");
     } break;
 
+
+    case BC_PREP_CALL: {
+        assert(!c.call_ctx.has_value());
+        c.call_ctx = {.callee = inst.arg0, .callee_type = inst.type_info, .dst = inst.dst, .args={c.allocator}};
+    } break;
+
+    case BC_LOAD_ARG: {
+        assert(c.call_ctx.has_value());
+        c.call_ctx->args.append({inst.type_info, inst.arg0});
+    } break;
+
+    case BC_DO_CALL: {
+        assert(c.call_ctx.has_value());
+        if (inst.type_info->kind != Type_Info_Kind::Void) {
+            c.write("(*sp%zu) = ", inst.arg1);
+        }
+        c.write("("); c.write_type(inst.type_info);
+        c.write(")(");
+        c.write_register(c.call_ctx->callee, c.call_ctx->callee_type, false);
+        c.write(")(");
+
+        usize n = 0;
+        for (auto [type, arg] : c.call_ctx->args.iter()) {
+            if (n != 0) c.write(", ");
+            c.write_register(arg, type, false);
+            n += 1;
+        }
+
+        c.writeln(");");
+        inst.dst = c.call_ctx->dst;
+        c.call_ctx = None;
+        if (inst.type_info->kind == Type_Info_Kind::Void) break;
+    } // break;
+
     case BC_LOAD_STACK: {
         auto index = inst.arg1;
-        c.write_register(dst, inst.type_info, true);
+        c.write_register(inst.dst, inst.type_info, true);
         if (inst.type_info->kind == Type_Info_Kind::Struct) {
             c.writeln(" = (uint8_t*)sp%zu;", index);
         } else {
@@ -398,61 +445,44 @@ void write_instruction(CCode_Context &c, Bytecode_Procedure &proc, Bytecode_Inst
         c.writeln(")%.*s;", SV(glob.name));
     } break;
 
-    case BC_PREP_CALL: {
-        assert(!c.call_ctx.has_value());
-        c.call_ctx = {.callee = inst.arg0, .callee_type = inst.type_info, .dst = inst.dst, .args={c.allocator}};
-    } break;
-
-    case BC_LOAD_ARG: {
-        assert(c.call_ctx.has_value());
-        c.call_ctx->args.append({inst.type_info, inst.arg0});
-    } break;
-
-    case BC_DO_CALL: {
-        assert(c.call_ctx.has_value());
-        if (inst.type_info->kind != Type_Info_Kind::Void) {
-            c.write_register(c.call_ctx->dst, inst.type_info, true);
-            c.write(" = ");
-        }
-        c.write("("); c.write_type(inst.type_info);
-        c.write(")(");
-        c.write_register(c.call_ctx->callee, c.call_ctx->callee_type, false);
-        c.write(")(");
-
-        usize n = 0;
-        for (auto [type, arg] : c.call_ctx->args.iter()) {
-            if (n != 0) c.write(", ");
-            c.write_register(arg, type, false);
-            n += 1;
-        }
-
-        c.writeln(");");
-        c.call_ctx = None;
-    } break;
-
     case BC_LOAD_DATA: {
         c.write_register(inst.dst, inst.type_info, true);
-        c.write(" = (uint8_t*)(");
-        c.write_type(inst.type_info);
-        if (inst.type_info->kind != Type_Info_Kind::Pointer) {
-            c.write("*");
+        if (inst.type_info->kind == Type_Info_Kind::String) {
+            c.write(" = *(__bon_string*)");
+        } else {
+            c.write(" = (uint8_t*)(");
+            c.write_type(inst.type_info);
+            if (inst.type_info->kind != Type_Info_Kind::Pointer) {
+                c.write("*");
+            }
+            c.write(")");
         }
-        c.writeln(")&__data_section[%zu];", inst.arg0);
+        c.writeln("&__data_section[%zu];", inst.arg0);
     } break;
 
     case BC_ADD: {
         c.write_register(inst.dst, inst.type_info, true);
         c.write(" = (");
-        c.write_type(inst.type_info);
-        c.write(")(");
-        c.write_register(inst.arg0, inst.type_info, true);
-        c.write("+");
-        if (inst.options & BC_ARI_RHS_IMM) {
-            c.write("%d", inst.immi);
+        if (inst.options & BC_ARI_IS_ON_POINTER) {
+            c.write("uint8_t*)(");
+            c.write_type(inst.type_info);
+            c.write(")(");
+            c.write_register(inst.arg0, inst.type_info, true);
+            c.write("+");
+            c.write_register(inst.arg1, c.cc->store.int64_type, false);
+            c.writeln(");");
         } else {
-            c.write_register(inst.arg1, inst.type_info, true);
+            c.write_type(inst.type_info);
+            c.write(")(");
+            c.write_register(inst.arg0, inst.type_info, true);
+            c.write("+");
+            if (inst.options & BC_ARI_RHS_IMM) {
+                c.write("%d", inst.immi);
+            } else {
+                c.write_register(inst.arg1, inst.type_info, true);
+            }
+            c.writeln(");");
         }
-        c.writeln(");");
     } break;
 
     case BC_SUB: {
@@ -515,6 +545,36 @@ void write_instruction(CCode_Context &c, Bytecode_Procedure &proc, Bytecode_Inst
         c.writeln(");");
     } break;
 
+    case BC_CMP_LESS: {
+        c.write_register(inst.dst, inst.type_info, true);
+        c.write(" = (");
+        c.write_type(inst.type_info);
+        c.write(")(");
+        c.write_register(inst.arg0, inst.type_info, true);
+        c.write("<");
+        if (inst.options & BC_ARI_RHS_IMM) {
+            c.write("%d", inst.immi);
+        } else {
+            c.write_register(inst.arg1, inst.type_info, true);
+        }
+        c.writeln(");");
+    } break;
+
+    case BC_CMP_GREATER: {
+        c.write_register(inst.dst, inst.type_info, true);
+        c.write(" = (");
+        c.write_type(inst.type_info);
+        c.write(")(");
+        c.write_register(inst.arg0, inst.type_info, true);
+        c.write(">");
+        if (inst.options & BC_ARI_RHS_IMM) {
+            c.write("%d", inst.immi);
+        } else {
+            c.write_register(inst.arg1, inst.type_info, true);
+        }
+        c.writeln(");");
+    } break;
+
     case BC_PTR_OFFSET: {
         //auto type = inst.type_info;
         auto base = inst.arg0;
@@ -564,6 +624,16 @@ void write_instruction(CCode_Context &c, Bytecode_Procedure &proc, Bytecode_Inst
 
     case BC_PUT_LABEL: {
         c.writeln("%.*s_L%zu:%-10c:", SV(proc.decl->name.value), inst.dst, 0);
+    } break;
+
+    case BC_RETURN: {
+        if (inst.type_info->kind == Type_Info_Kind::Void) {
+            c.writeln("return;");
+        } else {
+            c.write("return ");
+            c.write_register(inst.arg0, inst.type_info, false);
+            c.writeln(";");
+        }
     } break;
 
     case BC_BSTART: c.writeln("{"); break;

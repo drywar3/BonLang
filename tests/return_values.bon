@@ -1,0 +1,59 @@
+
+Person :: struct {
+    name: *const uint8;
+    age: int;
+}
+
+make_person :: (foo: *const uint8, age: int) -> Person {
+    return .{
+        name = foo;
+        age  = age;
+    };
+}
+
+modify_person :: (p: *Person, name: *const uint8, age: int) -> Person {
+    p.name = name;
+    p.age  = age;
+    return p^;
+}
+
+person_is_adult :: (p: Person) -> bool {
+    return p.age > 17;
+}
+
+create_xvideos_account :: (p: Person) {
+   if not person_is_adult(p) {
+      printf("ERROR: Cannot create xvideos account.\n");
+      printf("   The individual, `%s`, is underage. legal age is (>= 18)\n", p.name);
+      return;
+   }
+
+   printf("INFO: created new xvideos account for `%s`\n", p.age);
+   printf("  -> Subscribe for latest gay porn\n");
+}
+
+get_int :: () -> int {
+    return 2000;
+}
+
+factorial :: (x: int) -> int {
+    if x < 2 return 1;
+    return x * factorial(x - 1);
+}
+
+main :: () {
+     p1 := make_person("John", 20);
+     printf("Person { name = \"%s\", age = %d }\n", p1.name, p1.age);
+     p2 := modify_person(*p1, "Alex", 19);
+     printf("Person { name = \"%s\", age = %d }\n", p2.name, p2.age);
+
+     printf("int = %d\n", get_int());
+     x := 5;
+     printf("%d! = %d\n", x, factorial(x));
+     printf("length of \"foobar\" = %lld\n", strlen("foobar"));
+}
+
+printf :: (fmt: *const uint8, args...) -> int !external;
+strlen :: (s: *const uint8) -> usize !external;
+
+!link_library "c";

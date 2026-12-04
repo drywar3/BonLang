@@ -3,10 +3,9 @@
 
 bool Type_Info::match(const Type_Info *other) const
 {
+    if (this == other) return true;
     if (kind != other->kind) return false;
-
     switch (kind) {
-    case Type_Info_Kind::Void: return true;
     case Type_Info_Kind::Integer: {
         auto this_int = static_cast<const Integer_Type_Info*>(this);
         auto other_int = static_cast<const Integer_Type_Info*>(other);
@@ -42,7 +41,6 @@ bool Type_Info::match(const Type_Info *other) const
         return this_ptr->decl == other_ptr->decl;
     } break;
 
-    case Type_Info_Kind::Boolean: todo();
     case Type_Info_Kind::Error: unreachablex();
     default: todo("%d", (int)kind);
     }
@@ -75,4 +73,16 @@ bool Type_Info::is_string_like(Semantic_Store *store) const
     return kind == Type_Info_Kind::String or
            kind == Type_Info_Kind::Comptime_String or
            this == store->const_uint8_pointer_type;
+}
+
+bool Type_Info::is_typed_pointer() const
+{
+    if (kind != Type_Info_Kind::Pointer) return false;
+    auto pointer_type = static_cast<const Pointer_Type_Info*>(this);
+    return pointer_type->inner->kind != Type_Info_Kind::Void;
+}
+
+bool Type_Info::is_integer_like() const
+{
+    return kind == Type_Info_Kind::Integer;
 }

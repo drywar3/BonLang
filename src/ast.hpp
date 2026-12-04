@@ -41,6 +41,7 @@ struct Ast_Defer;
 struct Ast_Declaration;
 struct Ast_Block;
 struct Ast_For_Loop;
+struct Ast_Return;
 
 struct Ast_Primitive_Type;
 struct Ast_Pointer_Type;
@@ -77,19 +78,22 @@ enum Ast_Kind
     AST_Array_Literal,
     AST_Directive_Link_Library,
     AST_Address_Of,
-    AST_Dereference
+    AST_Dereference,
+    AST_Return,
 };
 
 constexpr int NODE_IS_LVALUE =  1 << 0;
 constexpr int NODE_IS_COMPTIME = 1 << 1;
+constexpr int NODE_IS_POINTER_ARI = 1 << 2;
 
 struct Ast_Node
 {
     Ast_Kind kind;
     Locus locus;
     Semantic_Analyzer *sema = nullptr;
-
     int flags = 0;
+
+    Arr<Ast_Declaration*> waiting_for;
 
     Type_Info *resolved_type = nullptr;
     Type_Info *actual_type   = nullptr;
@@ -206,6 +210,8 @@ enum struct Ast_Operator
     Not,
     Address_Of,
     Member_Access,
+    Less,
+    Greater,
 };
 
 struct Ast_Binary : Ast_Node
@@ -358,6 +364,11 @@ struct Ast_Continue : Ast_Node
     Ast_Block *target = nullptr;
 };
 
+struct Ast_Return : Ast_Node
+{
+    Ast_Node *value = nullptr;
+};
+
 struct Ast_For_Loop : Ast_Node
 {
     Ast_Node *begin = nullptr;
@@ -384,6 +395,7 @@ constexpr int DECL_CONTAINS_USING = 1 << 2;
 constexpr int DECL_CONTAINS_MOVE = 1 << 3;
 constexpr int DECL_IS_OVERLOADABLE = 1 << 4;
 constexpr int DECL_IS_UNSIZED = 1 << 5;
+constexpr int DECL_PROC_BODY_IS_UNRESOLVED = 1 << 6;
 
 enum struct Ast_Decl_State
 {
@@ -486,6 +498,8 @@ struct Type_Info
 
     bool match(const Type_Info *other) const;
     bool is_string_like(Semantic_Store *store) const;
+    bool is_typed_pointer() const;
+    bool is_integer_like() const;
 };
 
 struct Void_Type_Info : Type_Info {};
